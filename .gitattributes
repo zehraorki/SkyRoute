@@ -1,0 +1,2 @@
+*.cshtml linguist-detectable=false
+Views/** linguist-detectable=false
