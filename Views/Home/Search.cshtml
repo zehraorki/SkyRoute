@@ -1,0 +1,380 @@
+@model SkyRoute.Models.SearchViewModel
+@{
+ViewData["Title"] = $"{Model.From} → {Model.To} Uçuş Sonuçları";
+
+var fromAirport = Model.AllAirports.FirstOrDefault(a => a.Code.Equals(Model.From, StringComparison.OrdinalIgnoreCase));
+var toAirport = Model.AllAirports.FirstOrDefault(a => a.Code.Equals(Model.To, StringComparison.OrdinalIgnoreCase));
+
+string fromCity = fromAirport?.City ?? Model.From;
+string toCity = toAirport?.City ?? Model.To;
+
+var displayRoutes = new List<SkyRoute.Algorithms.RouteResult>();
+if (Model.Result != null && Model.Result.IsFound)
+{
+displayRoutes.Add(Model.Result);
+}
+foreach (var alt in Model.Alternatives)
+{
+if (alt != null && alt.IsFound)
+{
+string sig = string.Join("->", alt.Flights.Select(f => f.FlightNumber));
+if (!displayRoutes.Any(r => string.Join("->", r.Flights.Select(f => f.FlightNumber)) == sig))
+{
+displayRoutes.Add(alt);
+}
+}
+}
+
+var firstFlightDate = displayRoutes.FirstOrDefault()?.Flights.FirstOrDefault()?.DepartureTime ?? DateTime.Today.AddDays(1);
+string dateLabel = firstFlightDate.ToString("dd MMMM yyyy", new System.Globalization.CultureInfo("tr-TR"));
+
+decimal minPrice = displayRoutes.Any() ? displayRoutes.Min(r => r.TotalPrice) : 0;
+int minDuration = displayRoutes.Any() ? displayRoutes.Min(r => r.TotalDurationMinutes) : 0;
+int minStops = displayRoutes.Any() ? displayRoutes.Min(r => r.Stops) : 0;
+
+long elapsedMs = ViewBag.ElapsedMs != null ? Convert.ToInt64(ViewBag.ElapsedMs) : 1;
+string elapsedText = elapsedMs == 0 ? "< 1" : elapsedMs.ToString();
+string currentCriteria = ViewBag.Criteria as string ?? "duration";
+}
+
+<style>
+    .sidebar-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 16px;
+    }
+
+    .sidebar-section-title {
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        color: #94a3b8;
+        text-transform: uppercase;
+        margin-bottom: 10px;
+    }
+
+    .filter-option-btn {
+        display: block;
+        width: 100%;
+        text-align: left;
+        padding: 8px 12px;
+        border-radius: 9px;
+        font-size: 0.85rem;
+        font-weight: 500;
+        color: #334155;
+        background: transparent;
+        border: 1px solid transparent;
+        text-decoration: none;
+        transition: all 0.15s;
+        margin-bottom: 4px;
+    }
+
+    .filter-option-btn:hover {
+        background: #f8fafc;
+        color: #0b192c;
+    }
+
+    .filter-option-btn.active-algo {
+        background: #0b192c;
+        color: #ffffff;
+        font-weight: 600;
+    }
+
+    .filter-option-btn.active-sort {
+        background: #eff6ff;
+        border-color: #93c5fd;
+        color: #1d4ed8;
+        font-weight: 600;
+    }
+
+    .route-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 18px 22px;
+        transition: box-shadow 0.15s, border-color 0.15s;
+    }
+
+    .route-card:hover {
+        border-color: #cbd5e1;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+    }
+
+    .route-card.primary-card {
+        border: 1.5px solid #3b82f6;
+    }
+
+    .badge-tag-fastest {
+        background-color: #fef3c7;
+        color: #b45309;
+        font-weight: 700;
+        font-size: 0.7rem;
+        padding: 3px 8px;
+        border-radius: 6px;
+    }
+
+    .badge-tag-cheapest {
+        background-color: #dcfce7;
+        color: #15803d;
+        font-weight: 700;
+        font-size: 0.7rem;
+        padding: 3px 8px;
+        border-radius: 6px;
+    }
+
+    .badge-tag-fewest {
+        background-color: #e0f2fe;
+        color: #0369a1;
+        font-weight: 700;
+        font-size: 0.7rem;
+        padding: 3px 8px;
+        border-radius: 6px;
+    }
+
+    .flight-line-wrapper {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex: 1;
+        max-width: 220px;
+        margin: 0 14px;
+    }
+
+    .flight-line {
+        flex: 1;
+        height: 2px;
+        background-color: #cbd5e1;
+        position: relative;
+    }
+
+    .flight-line-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background-color: #ffffff;
+        border: 2px solid #0b192c;
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+    }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+    <div>
+        <h4 class="fw-bold text-dark mb-0">
+            @fromCity (@Model.From) <span class="text-muted mx-1">→</span> @toCity (@Model.To)
+            <span class="text-muted fw-normal fs-6 ms-2">· @dateLabel</span>
+        </h4>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+        <span class="badge bg-light text-secondary border px-3 py-2 rounded-pill fw-medium">
+            @displayRoutes.Count rota bulundu · @elapsedText ms
+        </span>
+        <a asp-controller="Home" asp-action="Index" class="btn btn-sm btn-outline-secondary rounded-pill px-3">
+            Yeni Arama
+        </a>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-3">
+        <div class="sidebar-card shadow-sm">
+            <div class="mb-4">
+                <div class="sidebar-section-title">ALGORİTMA</div>
+                <a asp-action="Search"
+                   asp-route-from="@Model.From" asp-route-to="@Model.To"
+                   asp-route-algorithm="dijkstra" asp-route-criteria="duration"
+                   asp-route-sortBy="@Model.SortBy" asp-route-closedRoute="@Model.ClosedRoute"
+                   class="filter-option-btn @(Model.SelectedAlgorithm.Equals("dijkstra", StringComparison.OrdinalIgnoreCase) ? "active-algo" : "")">
+                    Dijkstra (En hızlı)
+                </a>
+                <a asp-action="Search"
+                   asp-route-from="@Model.From" asp-route-to="@Model.To"
+                   asp-route-algorithm="bfs" asp-route-criteria="duration"
+                   asp-route-sortBy="@Model.SortBy" asp-route-closedRoute="@Model.ClosedRoute"
+                   class="filter-option-btn @(Model.SelectedAlgorithm.Equals("bfs", StringComparison.OrdinalIgnoreCase) ? "active-algo" : "")">
+                    BFS (En az aktarma)
+                </a>
+                <a asp-action="Search"
+                   asp-route-from="@Model.From" asp-route-to="@Model.To"
+                   asp-route-algorithm="astar" asp-route-criteria="duration"
+                   asp-route-sortBy="@Model.SortBy" asp-route-closedRoute="@Model.ClosedRoute"
+                   class="filter-option-btn @(Model.SelectedAlgorithm.Equals("astar", StringComparison.OrdinalIgnoreCase) ? "active-algo" : "")">
+                    A* (Koordinat sezgisel)
+                </a>
+            </div>
+
+            <hr class="text-muted my-3"/>
+
+            <div class="mb-4">
+                <div class="sidebar-section-title">SIRALA</div>
+                <a asp-action="Search"
+                   asp-route-from="@Model.From" asp-route-to="@Model.To"
+                   asp-route-algorithm="@Model.SelectedAlgorithm" asp-route-criteria="@currentCriteria"
+                   asp-route-sortBy="price" asp-route-closedRoute="@Model.ClosedRoute"
+                   class="filter-option-btn @(Model.SortBy.Equals("price", StringComparison.OrdinalIgnoreCase) ? "active-sort" : "")">
+                    Fiyat · MergeSort
+                </a>
+                <a asp-action="Search"
+                   asp-route-from="@Model.From" asp-route-to="@Model.To"
+                   asp-route-algorithm="@Model.SelectedAlgorithm" asp-route-criteria="@currentCriteria"
+                   asp-route-sortBy="duration" asp-route-closedRoute="@Model.ClosedRoute"
+                   class="filter-option-btn @(Model.SortBy.Equals("duration", StringComparison.OrdinalIgnoreCase) ? "active-sort" : "")">
+                    Süre · QuickSort
+                </a>
+            </div>
+
+            <hr class="text-muted my-3"/>
+
+            <div>
+                <div class="sidebar-section-title">KAPALI HAT SİMÜLASYONU</div>
+                <form asp-action="Search" method="get" class="d-flex gap-2">
+                    <input type="hidden" name="from" value="@Model.From"/>
+                    <input type="hidden" name="to" value="@Model.To"/>
+                    <input type="hidden" name="algorithm" value="@Model.SelectedAlgorithm"/>
+                    <input type="hidden" name="criteria" value="@currentCriteria"/>
+                    <input type="hidden" name="sortBy" value="@Model.SortBy"/>
+
+                    <input type="text" name="closedRoute" value="@Model.ClosedRoute"
+                           class="form-control form-control-sm rounded-3 border-danger-subtle text-danger fw-semibold"
+                           placeholder="Örn: IST-ESB"/>
+                    <button type="submit" class="btn btn-sm btn-danger rounded-3 px-3 fw-semibold">
+                        Kapat
+                    </button>
+                </form>
+                @if (!string.IsNullOrWhiteSpace(Model.ClosedRoute))
+                {
+                <div class="mt-2 d-flex justify-content-between align-items-center small">
+                    <span class="text-danger fw-medium">Kapalı: @Model.ClosedRoute.ToUpperInvariant()</span>
+                    <a asp-action="Search"
+                       asp-route-from="@Model.From" asp-route-to="@Model.To"
+                       asp-route-algorithm="@Model.SelectedAlgorithm" asp-route-sortBy="@Model.SortBy"
+                       class="text-muted text-decoration-underline">Temizle</a>
+                </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-9">
+        @if (!displayRoutes.Any())
+        {
+        <div class="card border-0 shadow-sm rounded-4 p-5 text-center">
+            <h5 class="fw-bold text-dark mb-2">Uygun rota bulunamadı</h5>
+            <p class="text-muted mb-3">
+                <strong>@Model.From → @Model.To</strong> arasında seçili kısıtlarla aktif bir uçuş yolu mevcut değil.
+            </p>
+            <div>
+                <a asp-action="Index" class="btn btn-primary rounded-pill px-4">Ana Sayfaya Dön</a>
+            </div>
+        </div>
+        }
+        else
+        {
+        <div class="d-flex flex-column gap-3">
+            @for (int i = 0; i < displayRoutes.Count; i++)
+            {
+            var route = displayRoutes[i];
+            var firstFlight = route.Flights.First();
+            var lastFlight = route.Flights.Last();
+
+            DateTime depTime = firstFlight.DepartureTime;
+            DateTime arrTime = lastFlight.DepartureTime.AddMinutes(lastFlight.DurationMinutes);
+
+            int totalH = route.TotalDurationMinutes / 60;
+            int totalM = route.TotalDurationMinutes % 60;
+            string totalDurStr = totalH > 0 ? $"{totalH}s {totalM:D2}dk" : $"{totalM}dk";
+
+            string stopLabel = route.Stops == 0 ? "Aktarmasız" : $"{route.Stops} aktarma";
+
+            bool isPrimary = (i == 0);
+            bool isFastest = route.TotalDurationMinutes == minDuration;
+            bool isCheapest = route.TotalPrice == minPrice;
+            bool isFewestStops = route.Stops == minStops;
+
+            <div class="route-card @(isPrimary ? "primary-card" : "")">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                    <div class="flex-grow-1">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            @if (isFastest)
+                            {
+                            <span class="badge-tag-fastest">EN HIZLI</span>
+                            }
+                            @if (isCheapest)
+                            {
+                            <span class="badge-tag-cheapest">EN UCUZ</span>
+                            }
+                            @if (isFewestStops && !isFastest && !isCheapest)
+                            {
+                            <span class="badge-tag-fewest">EN AZ AKTARMA</span>
+                            }
+                            <span class="small text-muted">@stopLabel · Toplam uçuş: @totalDurStr</span>
+                            <span class="small text-secondary ms-1">(@route.AlgorithmUsed)</span>
+                        </div>
+
+                        <div class="d-flex align-items-center mb-2">
+                            <div class="fw-bold fs-5 text-dark">
+                                @depTime.ToString("HH:mm") <span class="fw-semibold fs-6 text-secondary">@firstFlight.DepartureCode</span>
+                            </div>
+
+                            <div class="flight-line-wrapper">
+                                <div class="flight-line">
+                                    @if (route.Stops > 0)
+                                    {
+                                    <span class="flight-line-dot" title="@route.Stops aktarma"></span>
+                                    }
+                                </div>
+                            </div>
+
+                            <div class="fw-bold fs-5 text-dark">
+                                @arrTime.ToString("HH:mm") <span class="fw-semibold fs-6 text-secondary">@lastFlight.ArrivalCode</span>
+                            </div>
+                        </div>
+
+                        <!-- Uçuş Segmentleri ve Her Segment İçin Kendi Seç Butonu -->
+                        <div class="d-flex flex-column gap-1 mt-2">
+                            @foreach (var seg in route.Flights)
+                            {
+                            int sh = seg.DurationMinutes / 60;
+                            int sm = seg.DurationMinutes % 60;
+                            string segDur = sh > 0 ? $"{sh}s {sm:D2}dk" : $"{sm}dk";
+
+                            <div class="d-flex align-items-center justify-content-between bg-light rounded-3 px-3 py-1 small">
+                                            <span class="text-dark">
+                                                <strong>@seg.FlightNumber</strong> · @seg.DepartureCode → @seg.ArrivalCode
+                                                <span class="text-muted">(@seg.DepartureTime.ToString("HH:mm") · @segDur · ₺@seg.Price.ToString("N0"))</span>
+                                            </span>
+                                @if (route.Flights.Count > 1)
+                                {
+                                <a asp-controller="Booking" asp-action="SelectSeat"
+                                   asp-route-flightNumber="@seg.FlightNumber"
+                                   class="btn btn-xs btn-outline-primary py-0 px-2 rounded-2 fw-semibold"
+                                   style="font-size: 0.75rem;">
+                                    @seg.FlightNumber Seç
+                                </a>
+                                }
+                            </div>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="text-end">
+                        <div class="fw-bold fs-4 text-dark mb-1">₺@route.TotalPrice.ToString("N0")</div>
+                        @if (route.Flights.Count == 1)
+                        {
+                        <a asp-controller="Booking" asp-action="SelectSeat"
+                           asp-route-flightNumber="@firstFlight.FlightNumber"
+                           class="btn btn-sm @(isPrimary ? "btn-primary" : "btn-outline-secondary") rounded-3 px-4 fw-semibold">
+                            Seç
+                        </a>
+                        }
+                    </div>
+                </div>
+            </div>
+            }
+        </div>
+        }
+    </div>
+</div>

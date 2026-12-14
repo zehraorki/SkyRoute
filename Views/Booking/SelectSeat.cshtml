@@ -1,0 +1,314 @@
+@model SkyRoute.Models.Flight
+@{
+ViewData["Title"] = $"Koltuk Seçimi - {Model.FlightNumber}";
+
+int waitlistCount = ViewBag.WaitlistCount != null ? (int)ViewBag.WaitlistCount : 0;
+int undoCount = ViewBag.UndoCount != null ? (int)ViewBag.UndoCount : 0;
+int redoCount = ViewBag.RedoCount != null ? (int)ViewBag.RedoCount : 0;
+
+bool isFull = Model.SeatMap != null && Model.SeatMap.All(s => s);
+string dateStr = Model.DepartureTime.ToString("dd MMMM yyyy", new System.Globalization.CultureInfo("tr-TR"));
+char[] seatLetters = new[] { 'A', 'B', 'C', 'D', 'E', 'F' };
+int totalSeats = Model.SeatMap?.Length ?? Model.TotalSeats;
+int totalRows = (int)Math.Ceiling(totalSeats / 6.0);
+}
+
+<style>
+    .booking-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        padding: 22px 24px;
+    }
+
+    .seat-box {
+        width: 40px;
+        height: 40px;
+        border-radius: 9px;
+        border: 1.5px solid #cbd5e1;
+        background-color: #ffffff;
+        color: #334155;
+        font-size: 0.78rem;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: all 0.14s ease-in-out;
+        user-select: none;
+    }
+
+    .seat-box:hover:not(.occupied) {
+        border-color: #2563eb;
+        background-color: #eff6ff;
+    }
+
+    .seat-box.selected {
+        background-color: #2563eb !important;
+        border-color: #2563eb !important;
+        color: #ffffff !important;
+        box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25);
+    }
+
+    .seat-box.occupied {
+        background-color: #94a3b8;
+        border-color: #94a3b8;
+        color: #ffffff;
+        cursor: not-allowed;
+        opacity: 0.75;
+    }
+
+    .legend-square {
+        width: 15px;
+        height: 15px;
+        border-radius: 4px;
+        display: inline-block;
+    }
+
+    .waitlist-card {
+        background-color: #fefce8;
+        border: 1px solid #fde047;
+        border-radius: 14px;
+        padding: 16px 20px;
+    }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+    <h2 class="fw-bold text-dark mb-0">Koltuk seç ve yolcu bilgileri</h2>
+
+    <div class="d-flex align-items-center gap-2">
+        <a asp-controller="Booking" asp-action="Lookup" class="btn btn-outline-primary rounded-3 px-3 fw-medium bg-white">
+            Bilet Sorgula / İptal
+        </a>
+        <form asp-controller="Booking" asp-action="Undo" method="post" class="d-inline">
+            <input type="hidden" name="flightNumber" value="@Model.FlightNumber" />
+            <button type="submit" class="btn btn-outline-secondary rounded-3 px-3 fw-medium bg-white" @(undoCount == 0 ? "disabled" : "")>
+                Geri al (@undoCount)
+            </button>
+        </form>
+        <form asp-controller="Booking" asp-action="Redo" method="post" class="d-inline">
+            <input type="hidden" name="flightNumber" value="@Model.FlightNumber" />
+            <button type="submit" class="btn btn-outline-secondary rounded-3 px-3 fw-medium bg-white" @(redoCount == 0 ? "disabled" : "")>
+                İleri al (@redoCount)
+            </button>
+        </form>
+    </div>
+</div>
+
+<div class="row g-4 align-items-start">
+    <div class="col-lg-8 d-flex flex-column gap-4">
+        <div class="booking-card shadow-sm">
+            <h6 class="fw-bold text-dark mb-3">Yolcu Kimlik Bilgisi</h6>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="passengerIdVisible" class="form-label small text-muted mb-1">TC Kimlik / Pasaport No</label>
+                    <input type="text" id="passengerIdVisible" class="form-control rounded-3" placeholder="Örn: 12345678901" />
+                </div>
+            </div>
+        </div>
+
+        <div class="booking-card shadow-sm">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+                <h6 class="fw-bold text-dark mb-0">
+                    Koltuk haritası · @Model.DepartureCode → @Model.ArrivalCode
+                    <span class="text-muted fw-normal small ms-1">(@Model.FlightNumber)</span>
+                </h6>
+
+                <div class="d-flex align-items-center gap-3 small text-muted">
+                    <div class="d-flex align-items-center gap-1">
+                        <span class="legend-square border border-secondary-subtle bg-white"></span>
+                        <span>Boş</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-1">
+                        <span class="legend-square" style="background-color:#2563eb;"></span>
+                        <span>Seçili</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-1">
+                        <span class="legend-square" style="background-color:#94a3b8;"></span>
+                        <span>Dolu</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex flex-column align-items-center">
+                <div class="d-flex align-items-center gap-2 mb-2 text-muted small fw-bold">
+                    <div style="width:40px; text-align:center;">A</div>
+                    <div style="width:40px; text-align:center;">B</div>
+                    <div style="width:40px; text-align:center;">C</div>
+                    <div style="width:36px; text-align:center;"></div>
+                    <div style="width:40px; text-align:center;">D</div>
+                    <div style="width:40px; text-align:center;">E</div>
+                    <div style="width:40px; text-align:center;">F</div>
+                </div>
+
+                @for (int r = 0; r < totalRows; r++)
+                {
+                int displayRowNumber = r + 1;
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    @for (int c = 0; c < 3; c++)
+                    {
+                    int idx = r * 6 + c;
+                    if (idx < totalSeats)
+                    {
+                    bool occupied = Model.SeatMap![idx];
+                    string code = $"{displayRowNumber}{seatLetters[c]}";
+                    <div class="seat-box @(occupied ? "occupied" : "")"
+                         data-index="@idx"
+                         data-label="@code"
+                         title="Koltuk @code (No: @(idx + 1))">
+                        @(occupied ? "" : code)
+                    </div>
+                    }
+                    }
+
+                    <div class="text-muted small fw-semibold text-center" style="width:36px;">
+                        @displayRowNumber
+                    </div>
+
+                    @for (int c = 3; c < 6; c++)
+                    {
+                    int idx = r * 6 + c;
+                    if (idx < totalSeats)
+                    {
+                    bool occupied = Model.SeatMap![idx];
+                    string code = $"{displayRowNumber}{seatLetters[c]}";
+                    <div class="seat-box @(occupied ? "occupied" : "")"
+                         data-index="@idx"
+                         data-label="@code"
+                         title="Koltuk @code (No: @(idx + 1))">
+                        @(occupied ? "" : code)
+                    </div>
+                    }
+                    }
+                </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4 d-flex flex-column gap-3">
+        <div class="booking-card shadow-sm">
+            <h6 class="fw-bold text-dark mb-3">Rezervasyon özeti</h6>
+
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-muted">Uçuş / Rota</span>
+                <span class="fw-semibold text-dark">@Model.FlightNumber (@Model.DepartureCode → @Model.ArrivalCode)</span>
+            </div>
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-muted">Tarih</span>
+                <span class="fw-semibold text-dark">@dateStr</span>
+            </div>
+            <div class="d-flex justify-content-between small mb-3">
+                <span class="text-muted">Koltuk</span>
+                <span class="fw-bold text-primary" id="summarySeatLabel">Seçilmedi</span>
+            </div>
+
+            <hr class="text-muted my-3" />
+
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <span class="fw-bold text-dark">Toplam</span>
+                <span class="fw-bold fs-4 text-dark">₺@Model.Price.ToString("N0")</span>
+            </div>
+
+            @if (!isFull)
+            {
+            <form asp-controller="Booking" asp-action="ConfirmBooking" method="post" id="confirmBookingForm">
+                <input type="hidden" name="flightNumber" value="@Model.FlightNumber" />
+                <input type="hidden" name="seatIndex" id="hiddenSeatIndex" value="-1" />
+                <input type="hidden" name="passengerId" id="hiddenPassengerId" value="" />
+
+                <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold rounded-3" id="confirmBtn">
+                    Rezervasyonu Onayla
+                </button>
+            </form>
+            }
+            else
+            {
+            <div class="alert alert-warning small mb-0 rounded-3">
+                Bu uçuşta boş koltuk kalmadı. Aşağıdan bekleme listesine katılabilirsiniz.
+            </div>
+            }
+        </div>
+
+        <div class="waitlist-card shadow-sm">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <h6 class="fw-bold text-dark mb-0">Bekleme listesi</h6>
+                <span class="badge bg-warning text-dark">CustomQueue</span>
+            </div>
+            <div class="small text-secondary mb-2">
+                Kuyruktaki yolcu sayısı: <strong>@waitlistCount</strong>
+            </div>
+
+            @if (isFull)
+            {
+            <form asp-controller="Booking" asp-action="JoinWaitList" method="post" class="mt-2">
+                <input type="hidden" name="flightNumber" value="@Model.FlightNumber" />
+                <div class="input-group input-group-sm">
+                    <input type="text" name="passengerId" class="form-control" placeholder="TC / Pasaport No" required />
+                    <button type="submit" class="btn btn-warning fw-semibold">Sıraya Gir</button>
+                </div>
+            </form>
+            }
+            else
+            {
+            <div class="small text-muted">
+                Uçuş dolunca bekleme listesine katılabilirsiniz.
+            </div>
+            }
+        </div>
+
+        <div class="booking-card shadow-sm">
+            <h6 class="fw-bold text-dark mb-2">Yığın Durumu (CustomStack)</h6>
+            <div class="d-flex justify-content-between small mb-1">
+                <span class="text-muted">Geri Alınabilir İşlem (UndoStack)</span>
+                <span class="fw-bold text-dark">@undoCount</span>
+            </div>
+            <div class="d-flex justify-content-between small">
+                <span class="text-muted">İleri Alınabilir İşlem (RedoStack)</span>
+                <span class="fw-bold text-dark">@redoCount</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    const seatBoxes = document.querySelectorAll('.seat-box:not(.occupied)');
+    const summarySeatLabel = document.getElementById('summarySeatLabel');
+    const hiddenSeatIndex = document.getElementById('hiddenSeatIndex');
+    const hiddenPassengerId = document.getElementById('hiddenPassengerId');
+    const passengerIdVisible = document.getElementById('passengerIdVisible');
+
+    seatBoxes.forEach(box => {
+        box.addEventListener('click', () => {
+            seatBoxes.forEach(b => b.classList.remove('selected'));
+            box.classList.add('selected');
+
+            if (summarySeatLabel) summarySeatLabel.textContent = box.dataset.label;
+            if (hiddenSeatIndex) hiddenSeatIndex.value = box.dataset.index;
+        });
+    });
+
+    const confirmForm = document.getElementById('confirmBookingForm');
+    if (confirmForm) {
+        confirmForm.addEventListener('submit', (e) => {
+            const idx = parseInt(hiddenSeatIndex.value, 10);
+            const tc = passengerIdVisible.value.trim();
+
+            if (isNaN(idx) || idx < 0) {
+                e.preventDefault();
+                alert('Lütfen kabin haritasından boş bir koltuk seçin.');
+                return;
+            }
+            if (!tc) {
+                e.preventDefault();
+                alert('Lütfen TC Kimlik / Pasaport No alanını doldurun.');
+                passengerIdVisible.focus();
+                return;
+            }
+
+            hiddenPassengerId.value = tc;
+        });
+    }
+</script>
+}

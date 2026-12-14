@@ -1,0 +1,5 @@
+# Project exclude paths
+/wwwroot/lib/bootstrap/dist/
+/wwwroot/lib/jquery/dist/
+/wwwroot/lib/jquery-validation/dist/
+/wwwroot/lib/jquery-validation-unobtrusive/dist/

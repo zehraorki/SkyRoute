@@ -1,0 +1,482 @@
+@model List<SkyRoute.Models.Flight>
+@using SkyRoute.DataStructures
+@using SkyRoute.Models
+@{
+    ViewData["Title"] = "Yönetim Paneli";
+
+    var airports = ViewBag.Airports as List<Airport> ?? new List<Airport>();
+    int avlCount = ViewBag.AvlCount != null ? (int)ViewBag.AvlCount : 0;
+    int waitlistTotal = ViewBag.WaitlistTotal != null ? (int)ViewBag.WaitlistTotal : 0;
+    string sortBy = ViewBag.SortBy as string ?? "price";
+    string searchFlightNumber = ViewBag.SearchFlightNumber as string ?? "";
+    var searchedFlight = ViewBag.SearchedFlight as Flight;
+    var avlRoot = ViewBag.AvlRoot as TicketAvlNode;
+
+    int treeHeight = avlRoot?.Height ?? 0;
+    int leftH = avlRoot?.Left?.Height ?? 0;
+    int rightH = avlRoot?.Right?.Height ?? 0;
+    int rootBalance = leftH - rightH;
+
+    var treeNodes = new List<object>();
+    var treeEdges = new List<object>();
+
+    void TraverseForSvg(TicketAvlNode? node, double x, double y, double offsetX)
+    {
+        if (node == null) return;
+
+        treeNodes.Add(new
+        {
+            pnr = node.Data.PnrCode,
+            flight = node.Data.Flights.FirstOrDefault()?.FlightNumber ?? "-",
+            x = x,
+            y = y,
+            isRoot = (node == avlRoot)
+        });
+
+        double nextY = y + 68;
+        double nextOffset = Math.Max(offsetX * 0.52, 34);
+
+        if (node.Left != null)
+        {
+            double lx = x - offsetX;
+            treeEdges.Add(new { x1 = x, y1 = y, x2 = lx, y2 = nextY });
+            TraverseForSvg(node.Left, lx, nextY, nextOffset);
+        }
+
+        if (node.Right != null)
+        {
+            double rx = x + offsetX;
+            treeEdges.Add(new { x1 = x, y1 = y, x2 = rx, y2 = nextY });
+            TraverseForSvg(node.Right, rx, nextY, nextOffset);
+        }
+    }
+
+    TraverseForSvg(avlRoot, 260, 36, 115);
+}
+
+<style>
+    .admin-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        padding: 20px 24px;
+    }
+
+    .stat-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 16px 20px;
+    }
+
+    .stat-label {
+        font-size: 0.78rem;
+        color: #64748b;
+        font-weight: 500;
+        margin-bottom: 4px;
+    }
+
+    .stat-value {
+        font-size: 1.75rem;
+        font-weight: 800;
+        color: #0b192c;
+        line-height: 1.1;
+    }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+    <div>
+        <h2 class="fw-bold text-dark mb-0">Yönetim paneli</h2>
+    </div>
+
+    <div class="d-flex align-items-center gap-2">
+        <button type="button" class="btn btn-outline-secondary rounded-3 px-3 fw-semibold bg-white"
+                data-bs-toggle="modal" data-bs-target="#addAirportModal">
+            + Havalimanı ekle
+        </button>
+        <button type="button" class="btn btn-primary rounded-3 px-3 fw-semibold"
+                data-bs-toggle="modal" data-bs-target="#addFlightModal">
+            + Uçuş ekle
+        </button>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="stat-card shadow-sm">
+            <div class="stat-label">Havalimanı</div>
+            <div class="stat-value">@airports.Count</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card shadow-sm">
+            <div class="stat-label">Uçuş hatları</div>
+            <div class="stat-value">@Model.Count</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card shadow-sm">
+            <div class="stat-label">Rezervasyon (AVL)</div>
+            <div class="stat-value">@avlCount</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card shadow-sm">
+            <div class="stat-label">Bekleme kuyruğu</div>
+            <div class="stat-value">@waitlistTotal</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="admin-card shadow-sm h-100 d-flex flex-column justify-content-between">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold text-dark mb-0">Rezervasyon dizini · AVL ağacı</h6>
+                <span class="small text-muted">
+                    Yükseklik: <strong>@treeHeight</strong> · Kök Denge: <strong>@rootBalance</strong>
+                </span>
+            </div>
+
+            <div class="my-auto text-center">
+                @if (avlRoot == null)
+                {
+                    <div class="py-5 text-muted small">
+                        AVL ağacında henüz kayıtlı bilet bulunmuyor. Koltuk seçimi ekranından bilet oluşturduğunuzda düğümler burada dengeli olarak çizilir.
+                    </div>
+                }
+                else
+                {
+                    <svg id="avlTreeSvg" viewBox="0 0 520 250" class="w-100"></svg>
+                }
+            </div>
+
+            <div class="small text-muted mt-2">
+                Kök düğüm: <strong class="text-dark">@(avlRoot?.Data.PnrCode ?? "Boş")</strong> · Arama karmaşıklığı: <strong>O(log n)</strong>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="admin-card shadow-sm h-100 d-flex flex-column justify-content-between">
+            <div class="mb-4">
+                <h6 class="fw-bold text-dark mb-2">Uçuş ara · İkili arama (Binary Search)</h6>
+                <form asp-controller="Admin" asp-action="Index" method="get" class="d-flex gap-2 mb-3">
+                    <input type="hidden" name="sortBy" value="@sortBy" />
+                    <input type="text" name="searchFlightNumber" value="@searchFlightNumber"
+                           class="form-control rounded-3 text-uppercase"
+                           placeholder="Uçuş no girin (Örn: TK101)" />
+                    <button type="submit" class="btn btn-primary rounded-3 px-3 fw-semibold">Ara</button>
+                </form>
+
+                @if (searchedFlight != null)
+                {
+                    <div class="rounded-3 p-3" style="background-color: #eff6ff; border: 1px solid #bfdbfe;">
+                        <div class="fw-bold text-primary small mb-1">
+                            @searchedFlight.FlightNumber · @searchedFlight.DepartureCode → @searchedFlight.ArrivalCode
+                        </div>
+                        <div class="small text-dark">
+                            Kalkış: <strong>@searchedFlight.DepartureTime.ToString("dd.MM.yyyy HH:mm")</strong> ·
+                            Süre: <strong>@searchedFlight.DurationMinutes dk</strong> ·
+                            Fiyat: <strong>₺@searchedFlight.Price.ToString("N0")</strong>
+                        </div>
+                        <div class="small text-muted mt-1">
+                            MergeSort ile sıralanmış listede O(log n) ikili arama ile bulundu.
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="rounded-3 p-3 bg-light small text-muted">
+                        Uçuş numarasına göre O(log n) ikili arama yapmak için yukarıya bir sefer kodu yazın.
+                    </div>
+                }
+            </div>
+
+            <hr class="text-muted my-2" />
+
+            <div class="mt-2">
+                <div class="small fw-bold text-uppercase text-muted mb-2" style="letter-spacing: 0.04em;">
+                    HAVALİMANI ARAMA · TRIE ÖNEK AĞACI
+                </div>
+                <input type="text" id="adminTrieInput" class="form-control form-control-sm rounded-3 mb-2"
+                       placeholder="Önek yazın (Örn: is, ank, lon)..." autocomplete="off" />
+                <div id="adminTrieOutput" class="small fw-semibold text-dark">
+                    Önek yazarak Trie veri yapısında O(m) sürede havalimanı eşleşmelerini görün.
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="admin-card shadow-sm mb-4">
+    <h6 class="fw-bold text-dark mb-3">Zaman / uzay analizi</h6>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light text-muted">
+                <tr>
+                    <th>İşlem</th>
+                    <th>Veri yapısı / Algoritma</th>
+                    <th>Zaman karmaşıklığı</th>
+                    <th>Uzay karmaşıklığı</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td class="fw-medium text-dark">Bilet Ekle / Ara / Sil</td>
+                    <td>AVL ağacı (<code>TicketAvlTree</code>)</td>
+                    <td><code>O(log n)</code></td>
+                    <td><code>O(n)</code></td>
+                </tr>
+                <tr>
+                    <td class="fw-medium text-dark">Havalimanı önek arama</td>
+                    <td>Trie (<code>AirportTrie</code>)</td>
+                    <td><code>O(m)</code></td>
+                    <td><code>O(ALFABE · m)</code></td>
+                </tr>
+                <tr>
+                    <td class="fw-medium text-dark">En kısa / en ucuz yol</td>
+                    <td>Dijkstra + MinHeap / A*</td>
+                    <td><code>O((V + E) log V)</code></td>
+                    <td><code>O(V)</code></td>
+                </tr>
+                <tr>
+                    <td class="fw-medium text-dark">En az aktarma</td>
+                    <td>BFS (<code>FlightGraph</code>)</td>
+                    <td><code>O(V + E)</code></td>
+                    <td><code>O(V)</code></td>
+                </tr>
+                <tr>
+                    <td class="fw-medium text-dark">Geri al / İleri al</td>
+                    <td>Stack (<code>CustomStack</code>)</td>
+                    <td><code>O(1)</code></td>
+                    <td><code>O(n)</code></td>
+                </tr>
+                <tr>
+                    <td class="fw-medium text-dark">Bekleme kuyruğu</td>
+                    <td>Queue (<code>CustomQueue</code>)</td>
+                    <td><code>O(1)</code></td>
+                    <td><code>O(n)</code></td>
+                </tr>
+                <tr>
+                    <td class="fw-medium text-dark">Uçuş / Rota sıralama</td>
+                    <td>MergeSort / QuickSort</td>
+                    <td><code>O(n log n)</code></td>
+                    <td><code>O(n)</code></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="admin-card shadow-sm mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <h6 class="fw-bold text-dark mb-0">Aktif uçuş hatları (@Model.Count)</h6>
+        <div class="btn-group btn-group-sm">
+            <a asp-controller="Admin" asp-action="Index" asp-route-sortBy="price"
+               class="btn @(sortBy == "price" ? "btn-primary" : "btn-outline-secondary")">
+                Fiyat · MergeSort
+            </a>
+            <a asp-controller="Admin" asp-action="Index" asp-route-sortBy="duration"
+               class="btn @(sortBy == "duration" ? "btn-primary" : "btn-outline-secondary")">
+                Süre · QuickSort
+            </a>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light text-muted">
+                <tr>
+                    <th>Sefer No</th>
+                    <th>Güzergâh</th>
+                    <th>Kalkış</th>
+                    <th>Süre</th>
+                    <th>Fiyat</th>
+                    <th>Doluluk</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var f in Model)
+                {
+                    int occupied = f.SeatMap?.Count(s => s) ?? 0;
+                    int total = f.SeatMap?.Length ?? f.TotalSeats;
+                    <tr>
+                        <td class="fw-bold text-dark">@f.FlightNumber</td>
+                        <td>@f.DepartureCode → @f.ArrivalCode</td>
+                        <td>@f.DepartureTime.ToString("dd.MM.yyyy HH:mm")</td>
+                        <td>@f.DurationMinutes dk</td>
+                        <td class="fw-semibold text-primary">₺@f.Price.ToString("N0")</td>
+                        <td>@occupied / @total</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade" id="addFlightModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <form asp-controller="Admin" asp-action="AddFlight" method="post">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold">Yeni Uçuş Ekle</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label small text-muted">Uçuş No</label>
+                            <input type="text" name="flightNumber" class="form-control text-uppercase" placeholder="Örn: TK205" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small text-muted">Koltuk Sayısı</label>
+                            <input type="number" name="totalSeats" class="form-control" value="30" min="1" max="300" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small text-muted">Kalkış Kodu</label>
+                            <select name="departureCode" class="form-select" required>
+                                @foreach (var a in airports)
+                                {
+                                    <option value="@a.Code">@a.Code - @a.City</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small text-muted">Varış Kodu</label>
+                            <select name="arrivalCode" class="form-select" required>
+                                @foreach (var a in airports)
+                                {
+                                    <option value="@a.Code" selected="@(a.Code == "ESB")">@a.Code - @a.City</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small text-muted">Fiyat (₺)</label>
+                            <input type="number" name="price" class="form-control" step="10" min="1" placeholder="1450" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small text-muted">Süre (Dakika)</label>
+                            <input type="number" name="durationMinutes" class="form-control" min="1" placeholder="65" required />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small text-muted">Kalkış Tarih & Saati</label>
+                            <input type="datetime-local" name="departureTime" class="form-control"
+                                   value="@DateTime.Now.AddDays(1).ToString("yyyy-MM-ddTHH:mm")" required />
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-light rounded-3" data-bs-dismiss="modal">Vazgeç</button>
+                    <button type="submit" class="btn btn-primary rounded-3 px-4 fw-semibold">Kaydet</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="addAirportModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <form asp-controller="Admin" asp-action="AddAirport" method="post">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold">Yeni Havalimanı Ekle</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label small text-muted">IATA Kodu</label>
+                            <input type="text" name="code" maxlength="3" class="form-control text-uppercase" placeholder="ADA" required />
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label small text-muted">Şehir</label>
+                            <input type="text" name="city" class="form-control" placeholder="Adana" required />
+                        </div>
+                        <div class="col-md-7">
+                            <label class="form-label small text-muted">Havalimanı Adı</label>
+                            <input type="text" name="name" class="form-control" placeholder="Çukurova Havalimanı" required />
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label small text-muted">Ülke</label>
+                            <input type="text" name="country" class="form-control" value="Türkiye" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small text-muted">Enlem (Latitude)</label>
+                            <input type="number" step="any" name="latitude" class="form-control" placeholder="36.9822" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small text-muted">Boylam (Longitude)</label>
+                            <input type="number" step="any" name="longitude" class="form-control" placeholder="35.2804" required />
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-light rounded-3" data-bs-dismiss="modal">Vazgeç</button>
+                    <button type="submit" class="btn btn-primary rounded-3 px-4 fw-semibold">Kaydet</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const avlNodes = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(treeNodes));
+        const avlEdges = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(treeEdges));
+
+        function drawAvlTree() {
+            const svg = document.getElementById('avlTreeSvg');
+            if (!svg || avlNodes.length === 0) return;
+
+            let html = '';
+
+            avlEdges.forEach(e => {
+                html += `<line x1="${e.x1}" y1="${e.y1}" x2="${e.x2}" y2="${e.y2}" stroke="#94a3b8" stroke-width="1.8" />`;
+            });
+
+            avlNodes.forEach((n, idx) => {
+                const isLast = (idx === avlNodes.length - 1 && !n.isRoot);
+                const fill = n.isRoot ? '#0b192c' : (isLast ? '#f59e0b' : '#ffffff');
+                const stroke = n.isRoot ? '#0b192c' : (isLast ? '#d97706' : '#3b82f6');
+                const textColor = n.isRoot ? '#ffffff' : '#0b192c';
+
+                html += `
+                    <circle cx="${n.x}" cy="${n.y}" r="22" fill="${fill}" stroke="${stroke}" stroke-width="2" />
+                    <text x="${n.x}" y="${n.y + 4}" fill="${textColor}" font-size="9" font-weight="700" text-anchor="middle">${n.pnr}</text>
+                `;
+            });
+
+            svg.innerHTML = html;
+        }
+        drawAvlTree();
+
+        const trieInput = document.getElementById('adminTrieInput');
+        const trieOutput = document.getElementById('adminTrieOutput');
+
+        if (trieInput && trieOutput) {
+            trieInput.addEventListener('input', async () => {
+                const q = trieInput.value.trim();
+                if (!q) {
+                    trieOutput.innerHTML = '<span class="text-muted fw-normal">Önek yazarak Trie veri yapısında O(m) sürede havalimanı eşleşmelerini görün.</span>';
+                    return;
+                }
+
+                try {
+                    const res = await fetch(`/Home/Autocomplete?prefix=${encodeURIComponent(q)}`);
+                    if (!res.ok) return;
+                    const list = await res.json();
+
+                    if (!list || list.length === 0) {
+                        trieOutput.innerHTML = `<span class="text-danger">"${q}" önekiyle eşleşen havalimanı bulunamadı.</span>`;
+                    } else {
+                        const codes = list.map(a => `<span class="text-primary">${a.code}</span> (${a.city})`).join(' · ');
+                        trieOutput.innerHTML = `${q.toLowerCase()} → ${codes}`;
+                    }
+                } catch (err) {
+                    console.error(err);
+                }
+            });
+        }
+    </script>
+}
