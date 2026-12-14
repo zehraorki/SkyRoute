@@ -33,3 +33,4 @@
 | `RouteFinder` (`BFS`) | `FindFewestStops` | $O(V + E)$ | $O(V)$ |
 | `FlightSorter` | `MergeSort`, `QuickSort`, `HeapSort` | $O(n \log n)$ (`QuickSort` en kötü: $O(n^2)$) | `MergeSort`: $O(n)$, kopya listeler: $O(n)$ |
 | `FlightSearcher` | `BinarySearchByFlightNumber`, `FindFlightsUnderPrice` | $O(\log n)$ | $O(1)$ ek arama alanı |
+
